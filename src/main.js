@@ -4,6 +4,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import GUI from 'lil-gui';
 import { createRain } from './rain.js';
 import { createModelSystem } from './model.js';
+import { createPostFX } from './postfx.js';
 
 /* -------------------------------------------------------------------------- */
 /*  Renderer                                                                   */
@@ -180,7 +181,7 @@ const puddleUniforms = {
   // Rain-shadow: the model blocks rain, keeping the ground dry beneath it.
   uModelCenter: { value: new THREE.Vector3(0, 0, 0) },
   uModelHalfXZ: { value: new THREE.Vector2(0, 0) },
-  uModelShadow: { value: 1.0 }, // 0 = no dry patch, 1 = fully dry under model
+  uModelShadow: { value: 0.0 }, // 0 = no dry patch, 1 = fully dry under model (off until a model is loaded)
 };
 
 const PUDDLE_HEADER = /* glsl */ `
@@ -472,6 +473,93 @@ function updateLightning(dt) {
 }
 
 /* -------------------------------------------------------------------------- */
+/*  Cinematic post-processing & camera                                         */
+/* -------------------------------------------------------------------------- */
+const fx = createPostFX({ renderer, scene, camera });
+
+const cine = {
+  autoOrbit: false,
+  orbitSpeed: 1.1,
+  fov: 18,
+  letterbox: true,
+};
+controls.autoRotate = cine.autoOrbit;
+controls.autoRotateSpeed = cine.orbitSpeed;
+camera.fov = cine.fov;
+camera.updateProjectionMatrix();
+
+// Letterbox bars (CSS overlay).
+const barTop = document.getElementById('bar-top');
+const barBottom = document.getElementById('bar-bottom');
+function applyLetterbox() {
+  const h = cine.letterbox ? '8vh' : '0';
+  barTop.style.height = h;
+  barBottom.style.height = h;
+}
+applyLetterbox();
+
+// --- Focus-plane visualizer (Unreal-style) ---------------------------------
+// A translucent grid plane shown at the DoF focus distance while the user drags
+// the Focus Distance slider, then it fades out on its own.
+const focusPlaneMat = new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+  uniforms: {
+    uOpacity: { value: 0 },
+    uColor: { value: new THREE.Color(0xf4b063) },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform float uOpacity;
+    uniform vec3  uColor;
+    varying vec2  vUv;
+    void main() {
+      vec2 grid = abs(fract(vUv * 12.0) - 0.5);
+      vec2 d = grid / fwidth(vUv * 12.0);
+      float line = 1.0 - clamp(min(d.x, d.y), 0.0, 1.0);
+      vec2 c = abs(vUv - 0.5);
+      float cross = step(c.x, 0.0015) + step(c.y, 0.0015); // center crosshair
+      float a = (line * 0.55 + 0.05 + cross * 0.9) * uOpacity;
+      if (a <= 0.001) discard;
+      gl_FragColor = vec4(uColor, a);
+    }
+  `,
+});
+const focusPlane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), focusPlaneMat);
+focusPlane.frustumCulled = false;
+focusPlane.visible = false;
+scene.add(focusPlane);
+
+let focusTimer = 0;
+const _focusDir = new THREE.Vector3();
+function showFocusPlane() {
+  focusTimer = 1.2; // seconds visible after the last change
+  focusPlane.visible = true;
+}
+function updateFocusPlane(dt) {
+  if (focusTimer <= 0) {
+    if (focusPlane.visible) focusPlane.visible = false;
+    return;
+  }
+  focusTimer -= dt;
+  const dist = fx.bokeh.uniforms.focus.value;
+  camera.getWorldDirection(_focusDir);
+  focusPlane.position.copy(camera.position).addScaledVector(_focusDir, dist);
+  focusPlane.quaternion.copy(camera.quaternion); // face the camera
+  const halfH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * dist;
+  const halfW = halfH * camera.aspect;
+  focusPlane.scale.set(halfW * 2 * 0.92, halfH * 2 * 0.92, 1);
+  focusPlaneMat.uniforms.uOpacity.value = 0.9 * Math.min(1, focusTimer / 0.4);
+}
+
+/* -------------------------------------------------------------------------- */
 /*  GUI controls                                                               */
 /* -------------------------------------------------------------------------- */
 const params = {
@@ -491,7 +579,21 @@ function applyTextureScale(scale) {
 // Initial load — builds the textures and applies the current tiling.
 loadMaterial(matSettings.active);
 
-const gui = new GUI({ title: 'Asphalt Material' });
+const gui = new GUI({ title: '🎬 Rain Studio' });
+
+// Top-level toggle: load/show the model and reveal all its params.
+const appState = { showModel: false };
+let fModel; // assigned below; referenced by the toggle
+function applyShowModel(v) {
+  model.setVisible(v);
+  if (fModel) v ? fModel.show() : fModel.hide();
+  if (v) {
+    model.refreshBounds(); // restore the rain-shadow footprint
+  } else {
+    puddleUniforms.uModelHalfXZ.value.set(0, 0); // ground fully exposed to rain
+  }
+}
+gui.add(appState, 'showModel').name('Load Model').onChange(applyShowModel);
 
 const fMat = gui.addFolder('Material');
 fMat
@@ -518,7 +620,7 @@ fMat
   .add(params, 'displacementScale', 0, 1, 0.001)
   .name('Displacement')
   .onChange((v) => (material.displacementScale = v));
-fMat.open();
+fMat.close();
 
 const fPud = gui.addFolder('Puddles');
 fPud
@@ -571,7 +673,7 @@ fPud
 fPud
   .add(puddleUniforms.uRippleFalloff, 'value', 0, 1, 0.01)
   .name('Ripple Falloff');
-fPud.open();
+fPud.close();
 
 const rainParams = { density: 0.4 };
 const fRain = gui.addFolder('Rain');
@@ -586,12 +688,12 @@ fRain.add(rain.uniforms.uOpacity, 'value', 0, 1, 0.01).name('Opacity');
 fRain.addColor({ c: '#b4b8bf' }, 'c').name('Color (rain + splash)')
   .onChange((v) => rain.uniforms.uColor.value.set(v));
 fRain.add(rain.uniforms.uVolume.value, 'y', 10, 80, 1).name('Fall Height');
-fRain.open();
+fRain.close();
 
 const fWind = gui.addFolder('Wind');
 fWind.add(wind, 'strength', 0, 25, 0.1).name('Strength').onChange(applyWind);
 fWind.add(wind, 'direction', 0, 360, 1).name('Direction °').onChange(applyWind);
-fWind.open();
+fWind.close();
 
 const fBolt = gui.addFolder('Lightning');
 fBolt.add(lightning, 'enabled').name('Enabled');
@@ -600,7 +702,7 @@ fBolt.add(lightning, 'intensity', 0, 20, 0.1).name('Intensity');
 fBolt.addColor({ c: '#dfe8ff' }, 'c').name('Bolt Color')
   .onChange((v) => lightningLight.color.set(v));
 fBolt.add({ strike: () => triggerStrike() }, 'strike').name('⚡ Strike Now');
-fBolt.open();
+fBolt.close();
 
 // --- Model ------------------------------------------------------------------
 const fileInput = document.getElementById('glb-input');
@@ -624,7 +726,7 @@ function applyModelTransform() {
   model.refreshBounds();
 }
 
-const fModel = gui.addFolder('Model');
+fModel = gui.addFolder('Model');
 fModel.add({ import: () => fileInput.click() }, 'import').name('📂 Import GLB…');
 fModel.add(modelTransform, 'scale', 0.05, 10, 0.01).name('Scale').onChange(applyModelTransform).listen();
 fModel.add(modelTransform, 'posX', -15, 15, 0.01).name('Position X').onChange(applyModelTransform);
@@ -644,6 +746,8 @@ fWet
   .name('Flatness Cutoff')
   .onChange(() => model.resampleSplash());
 fWet.add(model.wet.uRainRipple, 'value', 0, 0.3, 0.001).name('Puddle Ripples');
+// Ripple ring size on the model (lower = larger rings, like the ground puddles).
+fWet.add(model.wet.uRippleScale, 'value', 1, 20, 0.1).name('Ripple Scale');
 
 const fSplash = fModel.addFolder('Deflection Droplets');
 fSplash.add(model.splashParams, 'enabled').name('Enabled');
@@ -653,7 +757,8 @@ fSplash.add(model.splashUniforms.uSize, 'value', 0.005, 0.1, 0.001).name('Drople
 fSplash.add(model.splashUniforms.uOpacity, 'value', 0, 1, 0.01).name('Opacity');
 
 fModel.add(puddleUniforms.uModelShadow, 'value', 0, 1, 0.01).name('Rain Shadow');
-fModel.open();
+fModel.close();
+applyShowModel(appState.showModel); // hidden by default until toggled on
 
 const fLight = gui.addFolder('Lighting');
 fLight.add(renderer, 'toneMappingExposure', 0, 3, 0.01).name('Exposure');
@@ -663,6 +768,40 @@ fLight.add(rimLight, 'intensity', 0, 400, 1).name('Rim');
 fLight.add(scene, 'environmentIntensity', 0, 2, 0.01).name('Env / IBL');
 fLight.close();
 
+// --- Cinematic --------------------------------------------------------------
+const fCine = gui.addFolder('🎬 Cinematic');
+
+const fCam = fCine.addFolder('Camera');
+fCam.add(cine, 'autoOrbit').name('Auto Orbit').onChange((v) => (controls.autoRotate = v));
+fCam.add(cine, 'orbitSpeed', -3, 3, 0.05).name('Orbit Speed').onChange((v) => (controls.autoRotateSpeed = v));
+fCam.add(cine, 'fov', 18, 80, 1).name('Focal / FOV').onChange((v) => {
+  camera.fov = v;
+  camera.updateProjectionMatrix();
+});
+fCam.add(cine, 'letterbox').name('Letterbox').onChange(applyLetterbox);
+
+const dofParams = { enabled: false };
+fx.bokeh.enabled = dofParams.enabled; // off by default — opt in when framing
+const fDof = fCine.addFolder('Depth of Field');
+fDof.add(dofParams, 'enabled').name('Enable DoF').onChange((v) => (fx.bokeh.enabled = v));
+fDof
+  .add(fx.bokeh.uniforms.focus, 'value', 1, 40, 0.1)
+  .name('Focus Distance')
+  .onChange(showFocusPlane); // flash the focus plane while dragging
+fDof.add(fx.bokeh.uniforms.aperture, 'value', 0, 0.004, 0.00005).name('Aperture');
+fDof.add(fx.bokeh.uniforms.maxblur, 'value', 0, 0.02, 0.0005).name('Max Blur');
+
+const fFx = fCine.addFolder('Effects');
+fFx.add(fx.bloom, 'strength', 0, 2, 0.01).name('Bloom');
+fFx.add(fx.bloom, 'radius', 0, 2, 0.01).name('Bloom Radius');
+fFx.add(fx.bloom, 'threshold', 0, 1, 0.01).name('Bloom Threshold');
+fFx.add(fx.grade.uniforms.uGrain, 'value', 0, 0.25, 0.005).name('Film Grain');
+fFx.add(fx.grade.uniforms.uVignette, 'value', 0, 1.5, 0.01).name('Vignette');
+fFx.add(fx.grade.uniforms.uChroma, 'value', 0, 0.01, 0.0001).name('Chromatic Aberration');
+fFx.add(fx.grade.uniforms.uContrast, 'value', 0.7, 1.6, 0.01).name('Contrast');
+fFx.add(fx.grade.uniforms.uSaturation, 'value', 0, 2, 0.01).name('Saturation');
+fCine.close();
+
 /* -------------------------------------------------------------------------- */
 /*  Resize & render loop                                                       */
 /* -------------------------------------------------------------------------- */
@@ -671,6 +810,7 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  fx.setSize(window.innerWidth, window.innerHeight);
 });
 
 const clock = new THREE.Clock();
@@ -682,6 +822,7 @@ renderer.setAnimationLoop(() => {
   rain.update();
   model.update();
   updateLightning(dt);
+  updateFocusPlane(dt);
 
-  renderer.render(scene, camera);
+  fx.render(dt);
 });

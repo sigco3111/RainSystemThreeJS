@@ -24,6 +24,7 @@ export function createModelSystem({ scene, camera, sharedUniforms, defaultUrl, o
   const group = new THREE.Group();
   scene.add(group);
   let current = null; // the loaded GLB scene
+  let userVisible = true; // toggled by the "Load Model" switch
   const processed = new Set(); // materials we've already made wet
 
   /* ---- wet-surface uniforms (shared refs + own knobs) -------------------- */
@@ -456,8 +457,14 @@ export function createModelSystem({ scene, camera, sharedUniforms, defaultUrl, o
     resampleSplash: scanFlatSurfaces,
     /** Call after any transform change so footprint/emitter stay in sync. */
     refreshBounds: updateBounds,
+    /** Show/hide the model + its deflection droplets. */
+    setVisible(v) {
+      userVisible = v;
+      group.visible = v;
+    },
     update() {
-      splash.visible = splashParams.enabled && flatCount > 0 && !!current;
+      splash.visible =
+        userVisible && splashParams.enabled && flatCount > 0 && !!current;
     },
   };
 }

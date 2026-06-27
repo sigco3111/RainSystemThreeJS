@@ -179,8 +179,11 @@ const puddleUniforms = {
   uRippleDensity: { value: 0.2 }, // fraction of cells that spawn a ring
   uRippleFalloff: { value: 0.45 }, // min wetness before ripples appear (deep water)
   // Rain-shadow: the model blocks rain, keeping the ground dry beneath it.
-  uModelCenter: { value: new THREE.Vector3(0, 0, 0) },
-  uModelHalfXZ: { value: new THREE.Vector2(0, 0) },
+  // The footprint is an ORIENTED box: we map ground points into model space via
+  // the inverse model matrix, so it rotates/scales with the model instead of
+  // recomputing an ever-growing world AABB.
+  uModelInv: { value: new THREE.Matrix4() },
+  uModelHalfLocal: { value: new THREE.Vector2(0, 0) }, // object-space half extents (fixed at load)
   uModelShadow: { value: 0.0 }, // 0 = no dry patch, 1 = fully dry under model (off until a model is loaded)
 };
 
@@ -200,8 +203,8 @@ uniform float uRippleScale;
 uniform float uRippleSpeed;
 uniform float uRippleDensity;
 uniform float uRippleFalloff;
-uniform vec3  uModelCenter;
-uniform vec2  uModelHalfXZ;
+uniform mat4  uModelInv;
+uniform vec2  uModelHalfLocal;
 uniform float uModelShadow;
 
 // --- Ashima 2D simplex noise -------------------------------------------------
@@ -320,9 +323,11 @@ material.onBeforeCompile = (shader) => {
       '#include <map_fragment>',
       `#include <map_fragment>
       float puddleMask = puddleMaskAt(vWorldPosition.xz);
-      // Dry patch where the model shelters the ground from rain.
-      vec2 md = abs(vWorldPosition.xz - uModelCenter.xz) - uModelHalfXZ;
-      float under = (1.0 - smoothstep(0.0, 0.7, max(md.x, md.y))) * step(0.001, uModelHalfXZ.x);
+      // Dry patch where the model shelters the ground — tested in MODEL space so
+      // the footprint rotates/scales with the model (no growing AABB).
+      vec2 lp = (uModelInv * vec4(vWorldPosition, 1.0)).xz;
+      vec2 md = abs(lp) - uModelHalfLocal;
+      float under = (1.0 - smoothstep(0.0, 0.5, max(md.x, md.y))) * step(0.001, uModelHalfLocal.x);
       puddleMask *= 1.0 - under * uModelShadow;
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * (1.0 - uWaterDarkness), puddleMask);`
     )
@@ -378,11 +383,9 @@ const model = createModelSystem({
   sharedUniforms: shared,
   defaultUrl: '/old_rusty_car_2.glb',
   // Feed the model footprint to the ground shader so it stays dry underneath.
-  onBounds: (box) => {
-    const c = box.getCenter(new THREE.Vector3());
-    const s = box.getSize(new THREE.Vector3());
-    puddleUniforms.uModelCenter.value.set(c.x, 0, c.z);
-    puddleUniforms.uModelHalfXZ.value.set(s.x * 0.5, s.z * 0.5);
+  onBounds: (b) => {
+    puddleUniforms.uModelInv.value.copy(b.inv);
+    puddleUniforms.uModelHalfLocal.value.copy(b.half);
   },
 });
 
@@ -591,7 +594,7 @@ function applyShowModel(v) {
     model.refreshBounds(); // restore the rain-shadow footprint
     puddleUniforms.uModelShadow.value = 1.0; // enable the car mask with the model
   } else {
-    puddleUniforms.uModelHalfXZ.value.set(0, 0); // ground fully exposed to rain
+    puddleUniforms.uModelHalfLocal.value.set(0, 0); // ground fully exposed to rain
     puddleUniforms.uModelShadow.value = 0.0; // no model -> no dry patch
   }
 }

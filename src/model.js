@@ -304,13 +304,18 @@ export function createModelSystem({ scene, camera, sharedUniforms, defaultUrl, o
   /* ---- bounds / placement ---------------------------------------------- */
   const worldBox = new THREE.Box3();
   let flatCount = 0; // how many flat impact points the scan found
+  // Object-space footprint half-extents, captured ONCE per model so the
+  // rain-shadow box never grows as the model rotates.
+  const baseHalf = new THREE.Vector2(0, 0);
+  const _inv = new THREE.Matrix4();
 
   function updateBounds() {
     if (!current) return;
     group.updateMatrixWorld(true);
     worldBox.setFromObject(group);
     splashUniforms.uModelMatrix.value.copy(group.matrixWorld);
-    if (onBounds) onBounds(worldBox);
+    _inv.copy(group.matrixWorld).invert();
+    if (onBounds) onBounds({ inv: _inv, half: baseHalf });
   }
 
   /* ---- top-down scan for flat surfaces (where rain pools & deflects) ----- */
@@ -409,9 +414,12 @@ export function createModelSystem({ scene, camera, sharedUniforms, defaultUrl, o
     // Recenter on XZ and rest on the ground (y = 0) before user transform.
     const box = new THREE.Box3().setFromObject(root);
     const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
     root.position.x -= center.x;
     root.position.z -= center.z;
     root.position.y -= box.min.y;
+    // Capture the object-space footprint once — used for the rain-shadow box.
+    baseHalf.set(size.x * 0.5, size.z * 0.5);
 
     root.traverse((o) => {
       if (!o.isMesh) return;

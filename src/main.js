@@ -35,14 +35,14 @@ const camera = new THREE.PerspectiveCamera(
   0.1,
   500
 );
-camera.position.set(6, 5, 8);
+camera.position.set(6, 20, 32);
 
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.dampingFactor = 0.05;
 controls.maxPolarAngle = Math.PI * 0.495; // don't go below the ground
 controls.minDistance = 2;
-controls.maxDistance = 40;
+controls.maxDistance = 300;
 controls.target.set(0, 0, 0);
 
 /* -------------------------------------------------------------------------- */
@@ -478,7 +478,7 @@ function updateLightning(dt) {
 const fx = createPostFX({ renderer, scene, camera });
 
 const cine = {
-  autoOrbit: false,
+  autoOrbit: true,
   orbitSpeed: 1.1,
   fov: 18,
   letterbox: true,
@@ -749,7 +749,7 @@ fWet
   .onChange(() => model.resampleSplash());
 fWet.add(model.wet.uRainRipple, 'value', 0, 0.3, 0.001).name('Puddle Ripples');
 // Ripple ring size on the model (lower = larger rings, like the ground puddles).
-fWet.add(model.wet.uRippleScale, 'value', 1, 20, 0.1).name('Ripple Scale');
+fWet.add(model.wet.uRippleScale, 'value', 1, 20, 0.1).name('Surface Ripple Scale');
 
 const fSplash = fModel.addFolder('Deflection Droplets');
 fSplash.add(model.splashParams, 'enabled').name('Enabled');

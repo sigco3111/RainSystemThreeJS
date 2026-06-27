@@ -85,45 +85,63 @@ const ambient = new THREE.AmbientLight(0x223044, 0.4);
 scene.add(ambient);
 
 /* -------------------------------------------------------------------------- */
-/*  Asphalt material                                                          */
+/*  Asphalt material (swappable)                                              */
 /* -------------------------------------------------------------------------- */
-const BASE = '/Material_1/';
+// Each entry only differs by folder + filename prefix; the map suffixes match.
+const MATERIALS = {
+  'Asphalt 025C': { dir: '/Material_1/', prefix: 'Asphalt025C_1K-JPG_' },
+  'Asphalt 024A': { dir: '/Material_2/', prefix: 'Asphalt024A_1K-JPG_' },
+};
+
 const loader = new THREE.TextureLoader();
+const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
 
-const colorMap = loader.load(BASE + 'Asphalt025C_1K-JPG_Color.jpg');
-const aoMap = loader.load(BASE + 'Asphalt025C_1K-JPG_AmbientOcclusion.jpg');
-const roughnessMap = loader.load(BASE + 'Asphalt025C_1K-JPG_Roughness.jpg');
-const normalMap = loader.load(BASE + 'Asphalt025C_1K-JPG_NormalGL.jpg');
-const displacementMap = loader.load(BASE + 'Asphalt025C_1K-JPG_Displacement.jpg');
-
-// Color must be decoded as sRGB; the rest are linear data maps.
-colorMap.colorSpace = THREE.SRGBColorSpace;
-
-const allMaps = [colorMap, aoMap, roughnessMap, normalMap, displacementMap];
-for (const map of allMaps) {
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.anisotropy = renderer.capabilities.getMaxAnisotropy();
-}
+// Rebuilt on every material swap; `applyTextureScale` reads this by reference.
+let allMaps = [];
 
 const material = new THREE.MeshStandardMaterial({
-  map: colorMap,
-  aoMap: aoMap,
-  roughnessMap: roughnessMap,
-  normalMap: normalMap,
   normalMapType: THREE.TangentSpaceNormalMap, // textures are OpenGL (GL) normals
-  displacementMap: displacementMap,
-
   roughness: 1.0,
   metalness: 0.0,
-
   aoMapIntensity: 1.0,
   normalScale: new THREE.Vector2(1, 1),
   displacementScale: 0.0, // off by default — turn it up in the GUI
   displacementBias: 0.0,
-
   // Lets the water puddles catch crisp environment reflections.
   envMapIntensity: 1.0,
 });
+
+const matSettings = { active: 'Asphalt 025C' };
+
+// Loads a material set, disposes the previous textures, and rewires the maps.
+function loadMaterial(key) {
+  const { dir, prefix } = MATERIALS[key];
+  const make = (suffix, srgb = false) => {
+    const tex = loader.load(dir + prefix + suffix + '.jpg');
+    if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = maxAnisotropy;
+    return tex;
+  };
+
+  for (const m of allMaps) m.dispose(); // free the old GPU textures
+
+  material.map = make('Color', true); // sRGB; the rest are linear data maps
+  material.aoMap = make('AmbientOcclusion');
+  material.roughnessMap = make('Roughness');
+  material.normalMap = make('NormalGL');
+  material.displacementMap = make('Displacement');
+  material.needsUpdate = true;
+
+  allMaps = [
+    material.map,
+    material.aoMap,
+    material.roughnessMap,
+    material.normalMap,
+    material.displacementMap,
+  ];
+  applyTextureScale(params.textureScale); // re-apply current tiling
+}
 
 /* -------------------------------------------------------------------------- */
 /*  Shared uniforms (rain, ripples & lightning stay in lockstep)               */
@@ -153,10 +171,10 @@ const puddleUniforms = {
   // Rain ripples on the water surface.
   uTime: shared.uTime,
   uWind: shared.uWind,
-  uRainRipple: { value: 0.5 }, // ripple strength (0 = glassy still water)
+  uRainRipple: { value: 0.04 }, // ripple strength (0 = glassy still water)
   uRippleScale: { value: 2.2 }, // ring size / grid resolution
   uRippleSpeed: { value: 1.3 }, // how fast rings spawn & expand
-  uRippleDensity: { value: 0.6 }, // fraction of cells that spawn a ring
+  uRippleDensity: { value: 0.2 }, // fraction of cells that spawn a ring
   uRippleFalloff: { value: 0.45 }, // min wetness before ripples appear (deep water)
 };
 
@@ -435,11 +453,17 @@ function applyTextureScale(scale) {
     map.repeat.set(scale, scale);
   }
 }
-applyTextureScale(params.textureScale);
+
+// Initial load — builds the textures and applies the current tiling.
+loadMaterial(matSettings.active);
 
 const gui = new GUI({ title: 'Asphalt Material' });
 
 const fMat = gui.addFolder('Material');
+fMat
+  .add(matSettings, 'active', Object.keys(MATERIALS))
+  .name('Material')
+  .onChange(loadMaterial);
 fMat
   .add(params, 'textureScale', 0.5, 20, 0.1)
   .name('Texture Scale')
@@ -525,7 +549,7 @@ fRain.add(rain.uniforms.uSpeed, 'value', 2, 60, 0.5).name('Fall Speed');
 fRain.add(rain.uniforms.uLength, 'value', 0.2, 4, 0.01).name('Streak Length');
 fRain.add(rain.uniforms.uWidth, 'value', 0.002, 0.05, 0.001).name('Streak Width');
 fRain.add(rain.uniforms.uOpacity, 'value', 0, 1, 0.01).name('Opacity');
-fRain.addColor({ c: '#aecfff' }, 'c').name('Color')
+fRain.addColor({ c: '#b4b8bf' }, 'c').name('Color')
   .onChange((v) => rain.uniforms.uColor.value.set(v));
 fRain.add(rain.uniforms.uVolume.value, 'y', 10, 80, 1).name('Fall Height');
 fRain.open();

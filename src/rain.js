@@ -46,7 +46,7 @@ export function createRain({ camera, sharedUniforms, maxCount = 30000 }) {
     uLength: { value: 1.4 },
     uWidth: { value: 0.012 },
     uOpacity: { value: 0.5 },
-    uColor: { value: new THREE.Color(0xaecfff) },
+    uColor: { value: new THREE.Color(0xb4b8bf) },
   };
 
   const material = new THREE.ShaderMaterial({

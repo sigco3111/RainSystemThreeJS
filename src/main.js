@@ -427,7 +427,11 @@ const lightning = {
   enabled: true,
   frequency: 8, // average strikes per minute
   intensity: 6.0, // peak brightness of the bolt
+  volume: 0.7, // thunder clap volume
 };
+
+// Thunder clap — fired on every strike (gated by the master Sound toggle).
+const lightningAudio = new Audio('/sounds/lightning.mp3');
 
 let flash = 0; // current 0..1 flash energy
 let nextStrikeIn = 2.0; // seconds until the next bolt
@@ -447,6 +451,13 @@ function triggerStrike() {
       delay: i * (0.04 + Math.random() * 0.07),
       power: i === 0 ? 1.0 : 0.4 + Math.random() * 0.5,
     });
+  }
+  // Thunder, in sync with the flash. Let a clap play out fully — only start a
+  // new one once the previous has finished (don't cut it off mid-roll).
+  if (sound.enabled && lightningAudio.paused) {
+    lightningAudio.volume = THREE.MathUtils.clamp(lightning.volume, 0, 1);
+    lightningAudio.currentTime = 0;
+    lightningAudio.play().catch(() => {});
   }
 }
 
@@ -681,11 +692,30 @@ fPud
 fPud.close();
 
 const rainParams = { density: 0.4 };
+
+// Rain ambience — volume tracks rain density (full volume at max density).
+const rainAudio = new Audio('/sounds/rainsound.mp3');
+rainAudio.loop = true;
+const sound = { enabled: true };
+function applyRainVolume() {
+  rainAudio.volume = THREE.MathUtils.clamp(rainParams.density, 0, 1);
+}
+applyRainVolume();
+function startRainAudio() {
+  if (sound.enabled) rainAudio.play().catch(() => {});
+}
+// Browsers block audio until the first user gesture — kick it off then.
+window.addEventListener('pointerdown', startRainAudio, { once: true });
+window.addEventListener('keydown', startRainAudio, { once: true });
+
 const fRain = gui.addFolder('Rain');
 fRain
   .add(rainParams, 'density', 0, 1, 0.01)
   .name('Density')
-  .onChange((v) => rain.setDensity(v));
+  .onChange((v) => {
+    rain.setDensity(v);
+    applyRainVolume(); // louder rain = louder sound
+  });
 fRain.add(rain.uniforms.uSpeed, 'value', 2, 60, 0.5).name('Fall Speed');
 fRain.add(rain.uniforms.uLength, 'value', 0.2, 4, 0.01).name('Streak Length');
 fRain.add(rain.uniforms.uWidth, 'value', 0.002, 0.05, 0.001).name('Streak Width');
@@ -693,6 +723,10 @@ fRain.add(rain.uniforms.uOpacity, 'value', 0, 1, 0.01).name('Opacity');
 fRain.addColor({ c: '#b4b8bf' }, 'c').name('Color (rain + splash)')
   .onChange((v) => rain.uniforms.uColor.value.set(v));
 fRain.add(rain.uniforms.uVolume.value, 'y', 10, 80, 1).name('Fall Height');
+fRain
+  .add(sound, 'enabled')
+  .name('Sound')
+  .onChange((v) => (v ? rainAudio.play().catch(() => {}) : rainAudio.pause()));
 fRain.close();
 
 const fWind = gui.addFolder('Wind');
@@ -704,6 +738,7 @@ const fBolt = gui.addFolder('Lightning');
 fBolt.add(lightning, 'enabled').name('Enabled');
 fBolt.add(lightning, 'frequency', 0, 60, 1).name('Strikes / min');
 fBolt.add(lightning, 'intensity', 0, 20, 0.1).name('Intensity');
+fBolt.add(lightning, 'volume', 0, 1, 0.01).name('Thunder Volume');
 fBolt.addColor({ c: '#dfe8ff' }, 'c').name('Bolt Color')
   .onChange((v) => lightningLight.color.set(v));
 fBolt.add({ strike: () => triggerStrike() }, 'strike').name('⚡ Strike Now');

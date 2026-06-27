@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import GUI from 'lil-gui';
 import { createRain } from './rain.js';
+import { createModelSystem } from './model.js';
 
 /* -------------------------------------------------------------------------- */
 /*  Renderer                                                                   */
@@ -176,6 +177,10 @@ const puddleUniforms = {
   uRippleSpeed: { value: 1.3 }, // how fast rings spawn & expand
   uRippleDensity: { value: 0.2 }, // fraction of cells that spawn a ring
   uRippleFalloff: { value: 0.45 }, // min wetness before ripples appear (deep water)
+  // Rain-shadow: the model blocks rain, keeping the ground dry beneath it.
+  uModelCenter: { value: new THREE.Vector3(0, 0, 0) },
+  uModelHalfXZ: { value: new THREE.Vector2(0, 0) },
+  uModelShadow: { value: 1.0 }, // 0 = no dry patch, 1 = fully dry under model
 };
 
 const PUDDLE_HEADER = /* glsl */ `
@@ -194,6 +199,9 @@ uniform float uRippleScale;
 uniform float uRippleSpeed;
 uniform float uRippleDensity;
 uniform float uRippleFalloff;
+uniform vec3  uModelCenter;
+uniform vec2  uModelHalfXZ;
+uniform float uModelShadow;
 
 // --- Ashima 2D simplex noise -------------------------------------------------
 vec3 permute(vec3 x) { return mod(((x * 34.0) + 1.0) * x, 289.0); }
@@ -311,6 +319,10 @@ material.onBeforeCompile = (shader) => {
       '#include <map_fragment>',
       `#include <map_fragment>
       float puddleMask = puddleMaskAt(vWorldPosition.xz);
+      // Dry patch where the model shelters the ground from rain.
+      vec2 md = abs(vWorldPosition.xz - uModelCenter.xz) - uModelHalfXZ;
+      float under = (1.0 - smoothstep(0.0, 0.7, max(md.x, md.y))) * step(0.001, uModelHalfXZ.x);
+      puddleMask *= 1.0 - under * uModelShadow;
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * (1.0 - uWaterDarkness), puddleMask);`
     )
     // Water is smooth: blend roughness toward a near-mirror value.
@@ -355,6 +367,26 @@ scene.add(plane);
 /* -------------------------------------------------------------------------- */
 const rain = createRain({ camera, sharedUniforms: shared });
 scene.add(rain.mesh);
+
+/* -------------------------------------------------------------------------- */
+/*  Model (default GLB + user import)                                          */
+/* -------------------------------------------------------------------------- */
+const model = createModelSystem({
+  scene,
+  camera,
+  sharedUniforms: shared,
+  defaultUrl: '/old_rusty_car_2.glb',
+  // Feed the model footprint to the ground shader so it stays dry underneath.
+  onBounds: (box) => {
+    const c = box.getCenter(new THREE.Vector3());
+    const s = box.getSize(new THREE.Vector3());
+    puddleUniforms.uModelCenter.value.set(c.x, 0, c.z);
+    puddleUniforms.uModelHalfXZ.value.set(s.x * 0.5, s.z * 0.5);
+  },
+});
+
+// Deflected droplets share the rain's color so they stay visually consistent.
+model.splashUniforms.uColor.value = rain.uniforms.uColor.value;
 
 /* -------------------------------------------------------------------------- */
 /*  Wind                                                                       */
@@ -551,7 +583,7 @@ fRain.add(rain.uniforms.uSpeed, 'value', 2, 60, 0.5).name('Fall Speed');
 fRain.add(rain.uniforms.uLength, 'value', 0.2, 4, 0.01).name('Streak Length');
 fRain.add(rain.uniforms.uWidth, 'value', 0.002, 0.05, 0.001).name('Streak Width');
 fRain.add(rain.uniforms.uOpacity, 'value', 0, 1, 0.01).name('Opacity');
-fRain.addColor({ c: '#b4b8bf' }, 'c').name('Color')
+fRain.addColor({ c: '#b4b8bf' }, 'c').name('Color (rain + splash)')
   .onChange((v) => rain.uniforms.uColor.value.set(v));
 fRain.add(rain.uniforms.uVolume.value, 'y', 10, 80, 1).name('Fall Height');
 fRain.open();
@@ -569,6 +601,59 @@ fBolt.addColor({ c: '#dfe8ff' }, 'c').name('Bolt Color')
   .onChange((v) => lightningLight.color.set(v));
 fBolt.add({ strike: () => triggerStrike() }, 'strike').name('⚡ Strike Now');
 fBolt.open();
+
+// --- Model ------------------------------------------------------------------
+const fileInput = document.getElementById('glb-input');
+fileInput.addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (file) model.importFile(file);
+  fileInput.value = ''; // allow re-importing the same file
+});
+
+const modelTransform = {
+  scale: 1,
+  posX: 0,
+  posY: 0,
+  posZ: 0,
+  rotY: 0,
+};
+function applyModelTransform() {
+  model.group.scale.setScalar(modelTransform.scale);
+  model.group.position.set(modelTransform.posX, modelTransform.posY, modelTransform.posZ);
+  model.group.rotation.y = THREE.MathUtils.degToRad(modelTransform.rotY);
+  model.refreshBounds();
+}
+
+const fModel = gui.addFolder('Model');
+fModel.add({ import: () => fileInput.click() }, 'import').name('📂 Import GLB…');
+fModel.add(modelTransform, 'scale', 0.05, 10, 0.01).name('Scale').onChange(applyModelTransform).listen();
+fModel.add(modelTransform, 'posX', -15, 15, 0.01).name('Position X').onChange(applyModelTransform);
+fModel.add(modelTransform, 'posY', -5, 15, 0.01).name('Position Y').onChange(applyModelTransform);
+fModel.add(modelTransform, 'posZ', -15, 15, 0.01).name('Position Z').onChange(applyModelTransform);
+fModel.add(modelTransform, 'rotY', 0, 360, 1).name('Rotation Y°').onChange(applyModelTransform);
+
+const fWet = fModel.addFolder('Wetness');
+fWet.add(model.wet.uWetness, 'value', 0, 1, 0.01).name('Surface Wetness');
+fWet.add(model.wet.uWaterDarkness, 'value', 0, 1, 0.01).name('Wet Darkness');
+fWet.add(model.wet.uPuddleRoughness, 'value', 0, 0.5, 0.001).name('Reflection Roughness');
+fWet.add(model.wet.uDropletAmount, 'value', 0, 1, 0.01).name('Droplet Beading');
+fWet.add(model.wet.uDropletScale, 'value', 2, 40, 0.5).name('Droplet Density');
+fWet.add(model.wet.uTopPuddle, 'value', 0, 1, 0.01).name('Top Puddles');
+fWet
+  .add(model.wet.uFlatThreshold, 'value', 0.2, 0.99, 0.01)
+  .name('Flatness Cutoff')
+  .onChange(() => model.resampleSplash());
+fWet.add(model.wet.uRainRipple, 'value', 0, 0.3, 0.001).name('Puddle Ripples');
+
+const fSplash = fModel.addFolder('Deflection Droplets');
+fSplash.add(model.splashParams, 'enabled').name('Enabled');
+fSplash.add(model.splashParams, 'density', 0, 1, 0.01).name('Amount').onChange((v) => model.setSplashDensity(v));
+fSplash.add(model.splashUniforms.uSpeed, 'value', 0.5, 6, 0.1).name('Bounce Speed');
+fSplash.add(model.splashUniforms.uSize, 'value', 0.005, 0.1, 0.001).name('Droplet Size');
+fSplash.add(model.splashUniforms.uOpacity, 'value', 0, 1, 0.01).name('Opacity');
+
+fModel.add(puddleUniforms.uModelShadow, 'value', 0, 1, 0.01).name('Rain Shadow');
+fModel.open();
 
 const fLight = gui.addFolder('Lighting');
 fLight.add(renderer, 'toneMappingExposure', 0, 3, 0.01).name('Exposure');
@@ -595,6 +680,7 @@ renderer.setAnimationLoop(() => {
 
   controls.update();
   rain.update();
+  model.update();
   updateLightning(dt);
 
   renderer.render(scene, camera);

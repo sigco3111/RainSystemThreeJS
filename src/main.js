@@ -589,8 +589,10 @@ function applyShowModel(v) {
   if (fModel) v ? fModel.show() : fModel.hide();
   if (v) {
     model.refreshBounds(); // restore the rain-shadow footprint
+    puddleUniforms.uModelShadow.value = 1.0; // enable the car mask with the model
   } else {
     puddleUniforms.uModelHalfXZ.value.set(0, 0); // ground fully exposed to rain
+    puddleUniforms.uModelShadow.value = 0.0; // no model -> no dry patch
   }
 }
 gui.add(appState, 'showModel').name('Load Model').onChange(applyShowModel);
@@ -756,7 +758,7 @@ fSplash.add(model.splashUniforms.uSpeed, 'value', 0.5, 6, 0.1).name('Bounce Spee
 fSplash.add(model.splashUniforms.uSize, 'value', 0.005, 0.1, 0.001).name('Droplet Size');
 fSplash.add(model.splashUniforms.uOpacity, 'value', 0, 1, 0.01).name('Opacity');
 
-fModel.add(puddleUniforms.uModelShadow, 'value', 0, 1, 0.01).name('Rain Shadow');
+fModel.add(puddleUniforms.uModelShadow, 'value', 0, 1, 0.01).name('Rain Shadow').listen();
 fModel.close();
 applyShowModel(appState.showModel); // hidden by default until toggled on
 

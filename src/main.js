@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import GUI from 'lil-gui';
+import { createRain } from './rain.js';
 
 /* -------------------------------------------------------------------------- */
 /*  Renderer                                                                   */
@@ -125,12 +126,23 @@ const material = new THREE.MeshStandardMaterial({
 });
 
 /* -------------------------------------------------------------------------- */
-/*  Water puddle system (noise-driven wet mask)                                */
+/*  Shared uniforms (rain, ripples & lightning stay in lockstep)               */
+/* -------------------------------------------------------------------------- */
+//  These objects are shared *by reference* between the rain material and the
+//  puddle shader, so updating one place drives the whole storm.
+const shared = {
+  uTime: { value: 0 },
+  uWind: { value: new THREE.Vector3(3, 0, 1) }, // horizontal wind (x, _, z)
+  uLightning: { value: 0 }, // 0..1 flash energy
+};
+
+/* -------------------------------------------------------------------------- */
+/*  Water puddle system (noise-driven wet mask + rain ripples)                 */
 /* -------------------------------------------------------------------------- */
 //  A procedural FBM noise mask in world space decides where the road is wet.
-//  Inside a puddle we override the asphalt: flatten the normal, drop roughness
-//  to near-mirror, and darken the albedo — so the same surface blends smoothly
-//  between dry asphalt and reflective standing water.
+//  Inside a puddle we override the asphalt: drop roughness to near-mirror,
+//  darken the albedo, and replace the normal with animated rain ripples — so
+//  the same surface blends from dry asphalt to rippling, reflective water.
 const puddleUniforms = {
   uPuddleScale: { value: 0.18 }, // noise frequency (smaller = bigger puddles)
   uPuddleSeed: { value: new THREE.Vector2(13.7, 4.2) }, // pan the noise field
@@ -138,6 +150,14 @@ const puddleUniforms = {
   uPuddleEdge: { value: 0.06 }, // shoreline softness
   uPuddleRoughness: { value: 0.04 }, // water reflection roughness
   uWaterDarkness: { value: 0.55 }, // how much water darkens the asphalt
+  // Rain ripples on the water surface.
+  uTime: shared.uTime,
+  uWind: shared.uWind,
+  uRainRipple: { value: 0.5 }, // ripple strength (0 = glassy still water)
+  uRippleScale: { value: 2.2 }, // ring size / grid resolution
+  uRippleSpeed: { value: 1.3 }, // how fast rings spawn & expand
+  uRippleDensity: { value: 0.6 }, // fraction of cells that spawn a ring
+  uRippleFalloff: { value: 0.45 }, // min wetness before ripples appear (deep water)
 };
 
 const PUDDLE_HEADER = /* glsl */ `
@@ -149,6 +169,13 @@ uniform float uPuddleCoverage;
 uniform float uPuddleEdge;
 uniform float uPuddleRoughness;
 uniform float uWaterDarkness;
+uniform float uTime;
+uniform vec3  uWind;
+uniform float uRainRipple;
+uniform float uRippleScale;
+uniform float uRippleSpeed;
+uniform float uRippleDensity;
+uniform float uRippleFalloff;
 
 // --- Ashima 2D simplex noise -------------------------------------------------
 vec3 permute(vec3 x) { return mod(((x * 34.0) + 1.0) * x, 289.0); }
@@ -194,6 +221,54 @@ float puddleMaskAt(vec2 worldXZ) {
   float threshold = 1.0 - uPuddleCoverage;    // more coverage = lower bar
   return smoothstep(threshold - uPuddleEdge, threshold + uPuddleEdge, n);
 }
+
+// --- Rain ripples ------------------------------------------------------------
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 345.45));
+  p += dot(p, p + 34.345);
+  return fract(p.x * p.y);
+}
+
+// Concentric rings spawning per grid cell, each with its own phase & lifetime.
+float rippleField(vec2 uv) {
+  vec2 g = floor(uv);
+  vec2 f = fract(uv);
+  float h = 0.0;
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      vec2 o = vec2(float(x), float(y));
+      vec2 id = g + o;
+      float r = hash21(id);                          // per-cell phase offset
+      float life = uTime * uRippleSpeed + r;
+      float cycle = floor(life);                     // which raindrop (increments over time)
+      float t = fract(life);                         // 0..1 progress of this drop
+      // Re-roll every cycle so each drop lands in a new spot and density is
+      // respected probabilistically over time instead of fixed per cell.
+      float roll = hash21(id + cycle * 1.7 + 0.31);
+      float spawn = step(1.0 - uRippleDensity, roll);
+      vec2 c = o + vec2(hash21(id + cycle * 2.3 + 0.11),
+                        hash21(id + cycle * 3.7 + 0.83));
+      float d = length(f - c);
+      float radius = t * 0.7;                         // ring expands outward
+      float band = exp(-pow((d - radius) * 10.0, 2.0));
+      float env = sin(t * 3.14159);                  // fade ring in & out
+      h += sin((d - radius) * 50.0) * band * env * spawn;
+    }
+  }
+  return h;
+}
+
+// World-space "up" vector perturbed by ripples (reduces to flat when ripple=0).
+vec3 puddleRippleNormal(vec2 worldXZ) {
+  vec2 drift = uWind.xz * uTime * 0.05;
+  vec2 uv = worldXZ * uRippleScale + drift;
+  float e = 0.05;
+  float h0 = rippleField(uv);
+  float hx = rippleField(uv + vec2(e, 0.0));
+  float hz = rippleField(uv + vec2(0.0, e));
+  vec2 grad = vec2(hx - h0, hz - h0) / e;
+  return normalize(vec3(-grad.x * uRainRipple, 1.0, -grad.y * uRainRipple));
+}
 `;
 
 material.onBeforeCompile = (shader) => {
@@ -226,11 +301,16 @@ material.onBeforeCompile = (shader) => {
       `#include <roughnessmap_fragment>
       roughnessFactor = mix(roughnessFactor, uPuddleRoughness, puddleMask);`
     )
-    // Flatten the surface normal inside puddles so reflections stay coherent.
+    // Replace the asphalt normal with animated rain ripples inside puddles.
+    // Ripples only build up in *deep* water; shallow shorelines stay glassy so
+    // rings never emboss onto the dry asphalt texture.
     .replace(
       '#include <normal_fragment_maps>',
       `#include <normal_fragment_maps>
-      normal = normalize(mix(normal, nonPerturbedNormal, puddleMask));`
+      float deepWater = smoothstep(uRippleFalloff, 1.0, puddleMask);
+      vec3 rippleN = mix(vec3(0.0, 1.0, 0.0), puddleRippleNormal(vWorldPosition.xz), deepWater);
+      vec3 rippleView = normalize((viewMatrix * vec4(rippleN, 0.0)).xyz);
+      normal = normalize(mix(normal, rippleView, puddleMask));`
     );
 };
 // Distinct cache key so this program isn't shared with a plain StandardMaterial.
@@ -249,6 +329,95 @@ plane.rotation.x = -Math.PI / 2;
 plane.receiveShadow = true;
 plane.castShadow = true;
 scene.add(plane);
+
+/* -------------------------------------------------------------------------- */
+/*  Rain                                                                       */
+/* -------------------------------------------------------------------------- */
+const rain = createRain({ camera, sharedUniforms: shared });
+scene.add(rain.mesh);
+
+/* -------------------------------------------------------------------------- */
+/*  Wind                                                                       */
+/* -------------------------------------------------------------------------- */
+const wind = {
+  strength: 3.0, // horizontal speed (world units / s)
+  direction: 20, // degrees around Y
+};
+function applyWind() {
+  const a = THREE.MathUtils.degToRad(wind.direction);
+  shared.uWind.value.set(
+    Math.cos(a) * wind.strength,
+    0,
+    Math.sin(a) * wind.strength
+  );
+}
+applyWind();
+
+/* -------------------------------------------------------------------------- */
+/*  Lightning                                                                  */
+/* -------------------------------------------------------------------------- */
+//  A flash drives a real directional light (so it actually illuminates the
+//  scene and glints off the puddles), a scene-color flash, and the shared
+//  uLightning energy that brightens the rain streaks.
+const lightningLight = new THREE.DirectionalLight(0xdfe8ff, 0);
+lightningLight.position.set(-4, 16, 8);
+scene.add(lightningLight);
+
+const baseBackground = scene.background.clone();
+const baseFog = scene.fog.color.clone();
+const flashColor = new THREE.Color(0x8fa8d8);
+
+const lightning = {
+  enabled: true,
+  frequency: 8, // average strikes per minute
+  intensity: 6.0, // peak brightness of the bolt
+};
+
+let flash = 0; // current 0..1 flash energy
+let nextStrikeIn = 2.0; // seconds until the next bolt
+const pendingFlickers = []; // queued sub-flashes of a single strike
+
+function scheduleNextStrike() {
+  const perSecond = Math.max(lightning.frequency, 0.001) / 60;
+  // Exponential gap so strikes feel random, not metronomic.
+  nextStrikeIn = -Math.log(1 - Math.random()) / perSecond;
+}
+
+function triggerStrike() {
+  // A bolt is 2–3 quick flickers.
+  const flickers = 2 + Math.floor(Math.random() * 2);
+  for (let i = 0; i < flickers; i++) {
+    pendingFlickers.push({
+      delay: i * (0.04 + Math.random() * 0.07),
+      power: i === 0 ? 1.0 : 0.4 + Math.random() * 0.5,
+    });
+  }
+}
+
+function updateLightning(dt) {
+  if (!lightning.enabled) {
+    flash = 0;
+  } else {
+    nextStrikeIn -= dt;
+    if (nextStrikeIn <= 0) {
+      triggerStrike();
+      scheduleNextStrike();
+    }
+    for (let i = pendingFlickers.length - 1; i >= 0; i--) {
+      pendingFlickers[i].delay -= dt;
+      if (pendingFlickers[i].delay <= 0) {
+        flash = Math.max(flash, pendingFlickers[i].power);
+        pendingFlickers.splice(i, 1);
+      }
+    }
+    flash = Math.max(0, flash - dt * 6.0); // fast exponential-ish decay
+  }
+
+  shared.uLightning.value = flash;
+  lightningLight.intensity = flash * lightning.intensity;
+  scene.background.copy(baseBackground).lerp(flashColor, flash * 0.85);
+  scene.fog.color.copy(baseFog).lerp(flashColor, flash * 0.6);
+}
 
 /* -------------------------------------------------------------------------- */
 /*  GUI controls                                                               */
@@ -329,7 +498,51 @@ fPud
 fPud
   .add(puddleUniforms.uWaterDarkness, 'value', 0, 1, 0.01)
   .name('Water Darkness');
+fPud
+  .add(puddleUniforms.uRainRipple, 'value', 0, 2, 0.01)
+  .name('Rain Ripples');
+fPud
+  .add(puddleUniforms.uRippleScale, 'value', 0.2, 8, 0.01)
+  .name('Ripple Scale');
+fPud
+  .add(puddleUniforms.uRippleSpeed, 'value', 0, 4, 0.01)
+  .name('Ripple Speed');
+fPud
+  .add(puddleUniforms.uRippleDensity, 'value', 0, 1, 0.01)
+  .name('Ripple Density');
+fPud
+  .add(puddleUniforms.uRippleFalloff, 'value', 0, 1, 0.01)
+  .name('Ripple Falloff');
 fPud.open();
+
+const rainParams = { density: 0.4 };
+const fRain = gui.addFolder('Rain');
+fRain
+  .add(rainParams, 'density', 0, 1, 0.01)
+  .name('Density')
+  .onChange((v) => rain.setDensity(v));
+fRain.add(rain.uniforms.uSpeed, 'value', 2, 60, 0.5).name('Fall Speed');
+fRain.add(rain.uniforms.uLength, 'value', 0.2, 4, 0.01).name('Streak Length');
+fRain.add(rain.uniforms.uWidth, 'value', 0.002, 0.05, 0.001).name('Streak Width');
+fRain.add(rain.uniforms.uOpacity, 'value', 0, 1, 0.01).name('Opacity');
+fRain.addColor({ c: '#aecfff' }, 'c').name('Color')
+  .onChange((v) => rain.uniforms.uColor.value.set(v));
+fRain.add(rain.uniforms.uVolume.value, 'y', 10, 80, 1).name('Fall Height');
+fRain.open();
+
+const fWind = gui.addFolder('Wind');
+fWind.add(wind, 'strength', 0, 25, 0.1).name('Strength').onChange(applyWind);
+fWind.add(wind, 'direction', 0, 360, 1).name('Direction °').onChange(applyWind);
+fWind.open();
+
+const fBolt = gui.addFolder('Lightning');
+fBolt.add(lightning, 'enabled').name('Enabled');
+fBolt.add(lightning, 'frequency', 0, 60, 1).name('Strikes / min');
+fBolt.add(lightning, 'intensity', 0, 20, 0.1).name('Intensity');
+fBolt.addColor({ c: '#dfe8ff' }, 'c').name('Bolt Color')
+  .onChange((v) => lightningLight.color.set(v));
+fBolt.add({ strike: () => triggerStrike() }, 'strike').name('⚡ Strike Now');
+fBolt.open();
 
 const fLight = gui.addFolder('Lighting');
 fLight.add(renderer, 'toneMappingExposure', 0, 3, 0.01).name('Exposure');
@@ -349,7 +562,14 @@ window.addEventListener('resize', () => {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 });
 
+const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.1); // clamp after tab-switches
+  shared.uTime.value += dt;
+
   controls.update();
+  rain.update();
+  updateLightning(dt);
+
   renderer.render(scene, camera);
 });

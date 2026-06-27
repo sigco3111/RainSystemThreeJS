@@ -320,12 +320,14 @@ material.onBeforeCompile = (shader) => {
       roughnessFactor = mix(roughnessFactor, uPuddleRoughness, puddleMask);`
     )
     // Replace the asphalt normal with animated rain ripples inside puddles.
-    // Ripples only build up in *deep* water; shallow shorelines stay glassy so
-    // rings never emboss onto the dry asphalt texture.
+    // Like a real puddle, ripples are damped in the shallow shoreline film and
+    // only build up with depth. Falloff sets how deep before ripples start;
+    // a softer puddle edge = wider shallow margin = wider ripple fade-in band.
     .replace(
       '#include <normal_fragment_maps>',
       `#include <normal_fragment_maps>
-      float deepWater = smoothstep(uRippleFalloff, 1.0, puddleMask);
+      float rippleFade = clamp(uPuddleEdge * 3.0, 0.02, 0.8);
+      float deepWater = smoothstep(uRippleFalloff, min(uRippleFalloff + rippleFade, 1.0), puddleMask);
       vec3 rippleN = mix(vec3(0.0, 1.0, 0.0), puddleRippleNormal(vWorldPosition.xz), deepWater);
       vec3 rippleView = normalize((viewMatrix * vec4(rippleN, 0.0)).xyz);
       normal = normalize(mix(normal, rippleView, puddleMask));`

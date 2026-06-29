@@ -5,6 +5,7 @@ import GUI from 'lil-gui';
 import { createRain } from './rain.js';
 import { createModelSystem } from './model.js';
 import { createPostFX } from './postfx.js';
+import { createClouds } from './clouds.js';
 
 /* -------------------------------------------------------------------------- */
 /*  Renderer                                                                   */
@@ -394,6 +395,11 @@ const model = createModelSystem({
 
 // Deflected droplets share the rain's color so they stay visually consistent.
 model.splashUniforms.uColor.value = rain.uniforms.uColor.value;
+
+/* -------------------------------------------------------------------------- */
+/*  Volumetric clouds                                                          */
+/* -------------------------------------------------------------------------- */
+const clouds = createClouds({ scene, camera, sharedUniforms: shared, sun: keyLight });
 
 /* -------------------------------------------------------------------------- */
 /*  Wind                                                                       */
@@ -823,6 +829,49 @@ fLight
   .onChange(applyFog);
 fLight.close();
 
+// --- Clouds -----------------------------------------------------------------
+const cloudState = { enabled: false };
+const fCloud = gui.addFolder('Cloud');
+fCloud.add(cloudState, 'enabled').name('Enabled').onChange((v) => clouds.setVisible(v));
+fCloud.add(clouds.mesh.position, 'x', -60, 60, 0.5).name('Position X');
+fCloud.add(clouds.mesh.position, 'y', 2, 80, 0.5).name('Position Y');
+fCloud.add(clouds.mesh.position, 'z', -60, 60, 0.5).name('Position Z');
+fCloud.add(clouds.mesh.rotation, 'y', 0, Math.PI * 2, 0.01).name('Rotation Y');
+const cloudSize = { size: 14, height: 9 };
+function applyCloudSize() {
+  clouds.mesh.scale.set(cloudSize.size, cloudSize.height, cloudSize.size * 0.8);
+}
+fCloud.add(cloudSize, 'size', 3, 60, 0.5).name('Size').onChange(applyCloudSize);
+fCloud.add(cloudSize, 'height', 2, 40, 0.5).name('Height').onChange(applyCloudSize);
+fCloud.add(clouds.uniforms.uPuff, 'value', 0, 3, 0.01).name('Puffiness');
+fCloud.add(clouds.uniforms.uDensity, 'value', 0, 6, 0.05).name('Density');
+fCloud.add(clouds.uniforms.uDetail, 'value', 1, 12, 0.1).name('Detail');
+fCloud.add(clouds.uniforms.uSunIntensity, 'value', 0, 6, 0.05).name('Sun Strength');
+fCloud.add(clouds.uniforms.uSteps, 'value', 16, 96, 1).name('Quality (steps)');
+fCloud.addColor({ c: '#ffffff' }, 'c').name('Color').onChange((v) => clouds.uniforms.uColor.value.set(v));
+fCloud
+  .add(clouds.uniforms.uSeed.value, 'x', -50, 50, 0.1)
+  .name('Seed X')
+  .listen();
+fCloud
+  .add(clouds.uniforms.uSeed.value, 'z', -50, 50, 0.1)
+  .name('Seed Z')
+  .listen();
+fCloud
+  .add(
+    {
+      randomize: () =>
+        clouds.uniforms.uSeed.value.set(
+          Math.random() * 100 - 50,
+          Math.random() * 100 - 50,
+          Math.random() * 100 - 50
+        ),
+    },
+    'randomize'
+  )
+  .name('🎲 Randomize Shape');
+fCloud.close();
+
 // --- Cinematic --------------------------------------------------------------
 const fCine = gui.addFolder('🎬 Cinematic');
 
@@ -876,6 +925,7 @@ renderer.setAnimationLoop(() => {
   controls.update();
   rain.update();
   model.update();
+  clouds.update();
   updateLightning(dt);
   updateFocusPlane(dt);
 

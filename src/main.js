@@ -6,6 +6,7 @@ import { createRain } from './rain.js';
 import { createModelSystem } from './model.js';
 import { createPostFX } from './postfx.js';
 import { createClouds } from './clouds.js';
+import { createLightningBolt } from './lightningBolt.js';
 
 /* -------------------------------------------------------------------------- */
 /*  Renderer                                                                   */
@@ -402,6 +403,36 @@ model.splashUniforms.uColor.value = rain.uniforms.uColor.value;
 const clouds = createClouds({ scene, camera, sharedUniforms: shared, sun: keyLight });
 
 /* -------------------------------------------------------------------------- */
+/*  Lightning bolt (strikes down from the cloud)                               */
+/* -------------------------------------------------------------------------- */
+const bolt = createLightningBolt({ scene, sharedUniforms: shared });
+const _boltRay = new THREE.Raycaster();
+const _boltDown = new THREE.Vector3(0, -1, 0);
+const _boltBox = new THREE.Box3();
+const _boltOrigin = new THREE.Vector3();
+
+// Fire a bolt from a random point in the cloud, down onto whatever's below
+// (the floor or the imported model).
+function fireBolt() {
+  if (!cloudState.enabled || !bolt.params.enabled) return;
+  clouds.mesh.updateMatrixWorld();
+  _boltBox.setFromObject(clouds.mesh);
+  _boltOrigin.set(
+    THREE.MathUtils.lerp(_boltBox.min.x, _boltBox.max.x, 0.2 + Math.random() * 0.6),
+    THREE.MathUtils.lerp(_boltBox.min.y, _boltBox.max.y, 0.5), // middle of the cloud
+    THREE.MathUtils.lerp(_boltBox.min.z, _boltBox.max.z, 0.2 + Math.random() * 0.6)
+  );
+  _boltRay.set(_boltOrigin, _boltDown);
+  const targets = [plane];
+  if (model.group.visible) targets.push(model.group);
+  const hits = _boltRay.intersectObjects(targets, true);
+  const impact = hits.length
+    ? hits[0].point.clone()
+    : new THREE.Vector3(_boltOrigin.x, 0, _boltOrigin.z);
+  bolt.strike(_boltOrigin, impact);
+}
+
+/* -------------------------------------------------------------------------- */
 /*  Wind                                                                       */
 /* -------------------------------------------------------------------------- */
 const wind = {
@@ -461,6 +492,7 @@ function triggerStrike() {
       power: i === 0 ? 1.0 : 0.4 + Math.random() * 0.5,
     });
   }
+  fireBolt(); // visible bolt striking down from the cloud
   // Thunder, in sync with the flash. Let a clap play out fully — only start a
   // new one once the previous has finished (don't cut it off mid-roll).
   if (sound.enabled && lightningAudio.paused) {
@@ -619,6 +651,7 @@ function applyShowModel(v) {
   }
 }
 gui.add(appState, 'showModel').name('Load Model').onChange(applyShowModel);
+gui.add({ strike: () => triggerStrike() }, 'strike').name('⚡ Strike Now');
 
 const fMat = gui.addFolder('Material');
 fMat
@@ -750,7 +783,6 @@ fBolt.add(lightning, 'intensity', 0, 20, 0.1).name('Intensity');
 fBolt.add(lightning, 'volume', 0, 1, 0.01).name('Thunder Volume');
 fBolt.addColor({ c: '#dfe8ff' }, 'c').name('Bolt Color')
   .onChange((v) => lightningLight.color.set(v));
-fBolt.add({ strike: () => triggerStrike() }, 'strike').name('⚡ Strike Now');
 fBolt.close();
 
 // --- Model ------------------------------------------------------------------
@@ -818,10 +850,11 @@ fLight.add(scene, 'environmentIntensity', 0, 2, 0.01).name('Env / IBL');
 
 // Fog — heavier values dim the scene more as the camera pulls back, so keep it
 // light (or turn it off) if zooming reads as a lighting change.
-const fogState = { enabled: true, density: scene.fog.density };
+const fogState = { enabled: false, density: scene.fog.density };
 function applyFog() {
   scene.fog.density = fogState.enabled ? fogState.density : 0;
 }
+applyFog(); // off by default
 fLight.add(fogState, 'enabled').name('Fog').onChange(applyFog);
 fLight
   .add(fogState, 'density', 0, 0.03, 0.0005)
@@ -831,8 +864,13 @@ fLight.close();
 
 // --- Clouds -----------------------------------------------------------------
 const cloudState = { enabled: false };
+let fThunder; // assigned below; only shown while the cloud is active
+function applyCloudEnabled(v) {
+  clouds.setVisible(v);
+  if (fThunder) v ? fThunder.show() : fThunder.hide();
+}
 const fCloud = gui.addFolder('Cloud');
-fCloud.add(cloudState, 'enabled').name('Enabled').onChange((v) => clouds.setVisible(v));
+fCloud.add(cloudState, 'enabled').name('Enabled').onChange(applyCloudEnabled);
 fCloud.add(clouds.mesh.position, 'x', -60, 60, 0.5).name('Position X');
 fCloud.add(clouds.mesh.position, 'y', 2, 80, 0.5).name('Position Y');
 fCloud.add(clouds.mesh.position, 'z', -60, 60, 0.5).name('Position Z');
@@ -870,6 +908,19 @@ fCloud
     'randomize'
   )
   .name('🎲 Randomize Shape');
+
+// Thunderbolt — strikes down from the cloud onto the floor / model.
+fThunder = fCloud.addFolder('Thunderbolt');
+fThunder.add(bolt.params, 'enabled').name('Enabled');
+fThunder.addColor({ c: '#bcd2ff' }, 'c').name('Color').onChange((v) => bolt.setColor(v));
+fThunder.add(bolt.params, 'thickness', 0.01, 1, 0.01).name('Thickness');
+fThunder.add(bolt.params, 'glow', 0, 4, 0.05).name('Glow');
+fThunder.add(bolt.params, 'jaggedness', 0, 1, 0.01).name('Jaggedness');
+fThunder.add(bolt.params, 'branches', 0, 1, 0.01).name('Branchiness');
+fThunder.add(bolt.params, 'branchDepth', 0, 5, 1).name('Branch Depth');
+fThunder.add(bolt.params, 'impactLight', 0, 300, 1).name('Impact Light');
+fThunder.add(bolt.params, 'duration', 0.05, 1, 0.01).name('Duration');
+applyCloudEnabled(cloudState.enabled); // hide Thunderbolt until the cloud is on
 fCloud.close();
 
 // --- Cinematic --------------------------------------------------------------
@@ -927,6 +978,7 @@ renderer.setAnimationLoop(() => {
   model.update();
   clouds.update();
   updateLightning(dt);
+  bolt.update(dt);
   updateFocusPlane(dt);
 
   fx.render(dt);

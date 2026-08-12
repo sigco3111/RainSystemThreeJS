@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import GUI from 'lil-gui';
+import { t } from './i18n.js';
 import { createRain } from './rain.js';
 import { createModelSystem } from './model.js';
 import { createPostFX } from './postfx.js';
@@ -634,7 +635,7 @@ function applyTextureScale(scale) {
 // Initial load — builds the textures and applies the current tiling.
 loadMaterial(matSettings.active);
 
-const gui = new GUI({ title: '🎬 Rain Studio' });
+const gui = new GUI({ title: t('guiTitle') });
 
 // Top-level toggle: load/show the model and reveal all its params.
 const appState = { showModel: false };
@@ -650,47 +651,47 @@ function applyShowModel(v) {
     puddleUniforms.uModelShadow.value = 0.0; // no model -> no dry patch
   }
 }
-gui.add(appState, 'showModel').name('Load Model').onChange(applyShowModel);
-gui.add({ strike: () => triggerStrike() }, 'strike').name('⚡ Strike Now');
+gui.add(appState, 'showModel').name(t('loadModel')).onChange(applyShowModel);
+gui.add({ strike: () => triggerStrike() }, 'strike').name(t('strikeNow'));
 
-const fMat = gui.addFolder('Material');
+const fMat = gui.addFolder(t('folderMaterial'));
 fMat
   .add(matSettings, 'active', Object.keys(MATERIALS))
-  .name('Material')
+  .name(t('material'))
   .onChange(loadMaterial);
 fMat
   .add(params, 'textureScale', 0.5, 20, 0.1)
-  .name('Texture Scale')
+  .name(t('textureScale'))
   .onChange(applyTextureScale);
 fMat
   .add(params, 'normalIntensity', 0, 3, 0.01)
-  .name('Normal Intensity')
+  .name(t('normalIntensity'))
   .onChange((v) => material.normalScale.set(v, v));
 fMat
   .add(params, 'aoIntensity', 0, 3, 0.01)
-  .name('AO Intensity')
+  .name(t('aoIntensity'))
   .onChange((v) => (material.aoMapIntensity = v));
 fMat
   .add(params, 'roughnessIntensity', 0, 2, 0.01)
-  .name('Roughness Intensity')
+  .name(t('roughnessIntensity'))
   .onChange((v) => (material.roughness = v));
 fMat
   .add(params, 'displacementScale', 0, 1, 0.001)
-  .name('Displacement')
+  .name(t('displacement'))
   .onChange((v) => (material.displacementScale = v));
 fMat.close();
 
-const fPud = gui.addFolder('Puddles');
+const fPud = gui.addFolder(t('folderPuddles'));
 fPud
   .add(puddleUniforms.uPuddleScale, 'value', 0.02, 0.8, 0.001)
-  .name('Noise Scale');
+  .name(t('puddleNoiseScale'));
 fPud
   .add(puddleUniforms.uPuddleSeed.value, 'x', -50, 50, 0.1)
-  .name('Seed X')
+  .name(t('puddleSeedX'))
   .listen();
 fPud
   .add(puddleUniforms.uPuddleSeed.value, 'y', -50, 50, 0.1)
-  .name('Seed Y')
+  .name(t('puddleSeedY'))
   .listen();
 fPud
   .add(
@@ -703,34 +704,34 @@ fPud
     },
     'randomize'
   )
-  .name('🎲 Randomize Seed');
+  .name(t('puddleRandomize'));
 fPud
   .add(puddleUniforms.uPuddleCoverage, 'value', 0, 1, 0.01)
-  .name('Coverage');
+  .name(t('puddleCoverage'));
 fPud
   .add(puddleUniforms.uPuddleEdge, 'value', 0.001, 0.3, 0.001)
-  .name('Edge Softness');
+  .name(t('puddleEdgeSoftness'));
 fPud
   .add(puddleUniforms.uPuddleRoughness, 'value', 0, 0.5, 0.001)
-  .name('Reflection Roughness');
+  .name(t('puddleReflectionRoughness'));
 fPud
   .add(puddleUniforms.uWaterDarkness, 'value', 0, 1, 0.01)
-  .name('Water Darkness');
+  .name(t('puddleWaterDarkness'));
 fPud
   .add(puddleUniforms.uRainRipple, 'value', 0, 2, 0.01)
-  .name('Rain Ripples');
+  .name(t('puddleRainRipples'));
 fPud
   .add(puddleUniforms.uRippleScale, 'value', 0.2, 8, 0.01)
-  .name('Ripple Scale');
+  .name(t('puddleRippleScale'));
 fPud
   .add(puddleUniforms.uRippleSpeed, 'value', 0, 4, 0.01)
-  .name('Ripple Speed');
+  .name(t('puddleRippleSpeed'));
 fPud
   .add(puddleUniforms.uRippleDensity, 'value', 0, 1, 0.01)
-  .name('Ripple Density');
+  .name(t('puddleRippleDensity'));
 fPud
   .add(puddleUniforms.uRippleFalloff, 'value', 0, 1, 0.01)
-  .name('Ripple Falloff');
+  .name(t('puddleRippleFalloff'));
 fPud.close();
 
 const rainParams = { density: 0.4 };
@@ -750,38 +751,38 @@ function startRainAudio() {
 window.addEventListener('pointerdown', startRainAudio, { once: true });
 window.addEventListener('keydown', startRainAudio, { once: true });
 
-const fRain = gui.addFolder('Rain');
+const fRain = gui.addFolder(t('folderRain'));
 fRain
   .add(rainParams, 'density', 0, 1, 0.01)
-  .name('Density')
+  .name(t('rainDensity'))
   .onChange((v) => {
     rain.setDensity(v);
     applyRainVolume(); // louder rain = louder sound
   });
-fRain.add(rain.uniforms.uSpeed, 'value', 2, 60, 0.5).name('Fall Speed');
-fRain.add(rain.uniforms.uLength, 'value', 0.2, 4, 0.01).name('Streak Length');
-fRain.add(rain.uniforms.uWidth, 'value', 0.002, 0.05, 0.001).name('Streak Width');
-fRain.add(rain.uniforms.uOpacity, 'value', 0, 1, 0.01).name('Opacity');
-fRain.addColor({ c: '#b4b8bf' }, 'c').name('Color (rain + splash)')
+fRain.add(rain.uniforms.uSpeed, 'value', 2, 60, 0.5).name(t('rainFallSpeed'));
+fRain.add(rain.uniforms.uLength, 'value', 0.2, 4, 0.01).name(t('rainStreakLength'));
+fRain.add(rain.uniforms.uWidth, 'value', 0.002, 0.05, 0.001).name(t('rainStreakWidth'));
+fRain.add(rain.uniforms.uOpacity, 'value', 0, 1, 0.01).name(t('rainOpacity'));
+fRain.addColor({ c: '#b4b8bf' }, 'c').name(t('rainColor'))
   .onChange((v) => rain.uniforms.uColor.value.set(v));
-fRain.add(rain.uniforms.uVolume.value, 'y', 10, 80, 1).name('Fall Height');
+fRain.add(rain.uniforms.uVolume.value, 'y', 10, 80, 1).name(t('rainFallHeight'));
 fRain
   .add(sound, 'enabled')
-  .name('Sound')
+  .name(t('rainSound'))
   .onChange((v) => (v ? rainAudio.play().catch(() => {}) : rainAudio.pause()));
 fRain.close();
 
-const fWind = gui.addFolder('Wind');
-fWind.add(wind, 'strength', 0, 25, 0.1).name('Strength').onChange(applyWind);
-fWind.add(wind, 'direction', 0, 360, 1).name('Direction °').onChange(applyWind);
+const fWind = gui.addFolder(t('folderWind'));
+fWind.add(wind, 'strength', 0, 25, 0.1).name(t('windStrength')).onChange(applyWind);
+fWind.add(wind, 'direction', 0, 360, 1).name(t('windDirection')).onChange(applyWind);
 fWind.close();
 
-const fBolt = gui.addFolder('Lightning');
-fBolt.add(lightning, 'enabled').name('Enabled');
-fBolt.add(lightning, 'frequency', 0, 60, 1).name('Strikes / min');
-fBolt.add(lightning, 'intensity', 0, 20, 0.1).name('Intensity');
-fBolt.add(lightning, 'volume', 0, 1, 0.01).name('Thunder Volume');
-fBolt.addColor({ c: '#dfe8ff' }, 'c').name('Bolt Color')
+const fBolt = gui.addFolder(t('folderLightning'));
+fBolt.add(lightning, 'enabled').name(t('lightningEnabled'));
+fBolt.add(lightning, 'frequency', 0, 60, 1).name(t('lightningFrequency'));
+fBolt.add(lightning, 'intensity', 0, 20, 0.1).name(t('lightningIntensity'));
+fBolt.add(lightning, 'volume', 0, 1, 0.01).name(t('thunderVolume'));
+fBolt.addColor({ c: '#dfe8ff' }, 'c').name(t('boltColor'))
   .onChange((v) => lightningLight.color.set(v));
 fBolt.close();
 
@@ -807,15 +808,15 @@ function applyModelTransform() {
   model.refreshBounds();
 }
 
-fModel = gui.addFolder('Model');
-fModel.add({ import: () => fileInput.click() }, 'import').name('📂 Import GLB…');
-fModel.add(modelTransform, 'scale', 0.05, 10, 0.01).name('Scale').onChange(applyModelTransform).listen();
-fModel.add(modelTransform, 'posX', -15, 15, 0.01).name('Position X').onChange(applyModelTransform);
-fModel.add(modelTransform, 'posY', -5, 15, 0.01).name('Position Y').onChange(applyModelTransform);
-fModel.add(modelTransform, 'posZ', -15, 15, 0.01).name('Position Z').onChange(applyModelTransform);
-fModel.add(modelTransform, 'rotY', 0, 360, 1).name('Rotation Y°').onChange(applyModelTransform);
+fModel = gui.addFolder(t('folderModel'));
+fModel.add({ import: () => fileInput.click() }, 'import').name(t('importGlb'));
+fModel.add(modelTransform, 'scale', 0.05, 10, 0.01).name(t('modelScale')).onChange(applyModelTransform).listen();
+fModel.add(modelTransform, 'posX', -15, 15, 0.01).name(t('modelPosX')).onChange(applyModelTransform);
+fModel.add(modelTransform, 'posY', -5, 15, 0.01).name(t('modelPosY')).onChange(applyModelTransform);
+fModel.add(modelTransform, 'posZ', -15, 15, 0.01).name(t('modelPosZ')).onChange(applyModelTransform);
+fModel.add(modelTransform, 'rotY', 0, 360, 1).name(t('modelRotY')).onChange(applyModelTransform);
 
-const fWet = fModel.addFolder('Wetness');
+const fWet = fModel.addFolder(t('folderWetness'));
 fWet.add(model.wet.uWetness, 'value', 0, 1, 0.01).name('Surface Wetness');
 fWet.add(model.wet.uWaterDarkness, 'value', 0, 1, 0.01).name('Wet Darkness');
 fWet.add(model.wet.uPuddleRoughness, 'value', 0, 0.5, 0.001).name('Reflection Roughness');

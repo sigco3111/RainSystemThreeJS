@@ -842,12 +842,12 @@ fModel.add(puddleUniforms.uModelShadow, 'value', 0, 1, 0.01).name('Rain Shadow')
 fModel.close();
 applyShowModel(appState.showModel); // hidden by default until toggled on
 
-const fLight = gui.addFolder('Lighting');
-fLight.add(renderer, 'toneMappingExposure', 0, 3, 0.01).name('Exposure');
-fLight.add(keyLight, 'intensity', 0, 8, 0.01).name('Key');
-fLight.add(fillLight, 'intensity', 0, 4, 0.01).name('Fill');
-fLight.add(rimLight, 'intensity', 0, 400, 1).name('Rim');
-fLight.add(scene, 'environmentIntensity', 0, 2, 0.01).name('Env / IBL');
+const fLight = gui.addFolder(t('folderLighting'));
+fLight.add(renderer, 'toneMappingExposure', 0, 3, 0.01).name(t('lightingExposure'));
+fLight.add(keyLight, 'intensity', 0, 8, 0.01).name(t('lightingKey'));
+fLight.add(fillLight, 'intensity', 0, 4, 0.01).name(t('lightingFill'));
+fLight.add(rimLight, 'intensity', 0, 400, 1).name(t('lightingRim'));
+fLight.add(scene, 'environmentIntensity', 0, 2, 0.01).name(t('lightingEnv'));
 
 // Fog — heavier values dim the scene more as the camera pulls back, so keep it
 // light (or turn it off) if zooming reads as a lighting change.
@@ -856,10 +856,10 @@ function applyFog() {
   scene.fog.density = fogState.enabled ? fogState.density : 0;
 }
 applyFog(); // off by default
-fLight.add(fogState, 'enabled').name('Fog').onChange(applyFog);
+fLight.add(fogState, 'enabled').name(t('lightingFog')).onChange(applyFog);
 fLight
   .add(fogState, 'density', 0, 0.03, 0.0005)
-  .name('Fog Density')
+  .name(t('lightingFogDensity'))
   .onChange(applyFog);
 fLight.close();
 
@@ -870,31 +870,31 @@ function applyCloudEnabled(v) {
   clouds.setVisible(v);
   if (fThunder) v ? fThunder.show() : fThunder.hide();
 }
-const fCloud = gui.addFolder('Cloud');
-fCloud.add(cloudState, 'enabled').name('Enabled').onChange(applyCloudEnabled);
-fCloud.add(clouds.mesh.position, 'x', -60, 60, 0.5).name('Position X');
-fCloud.add(clouds.mesh.position, 'y', 2, 80, 0.5).name('Position Y');
-fCloud.add(clouds.mesh.position, 'z', -60, 60, 0.5).name('Position Z');
-fCloud.add(clouds.mesh.rotation, 'y', 0, Math.PI * 2, 0.01).name('Rotation Y');
+const fCloud = gui.addFolder(t('folderCloud'));
+fCloud.add(cloudState, 'enabled').name(t('cloudEnabled')).onChange(applyCloudEnabled);
+fCloud.add(clouds.mesh.position, 'x', -60, 60, 0.5).name(t('cloudPosX'));
+fCloud.add(clouds.mesh.position, 'y', 2, 80, 0.5).name(t('cloudPosY'));
+fCloud.add(clouds.mesh.position, 'z', -60, 60, 0.5).name(t('cloudPosZ'));
+fCloud.add(clouds.mesh.rotation, 'y', 0, Math.PI * 2, 0.01).name(t('cloudRotY'));
 const cloudSize = { size: 14, height: 9 };
 function applyCloudSize() {
   clouds.mesh.scale.set(cloudSize.size, cloudSize.height, cloudSize.size * 0.8);
 }
-fCloud.add(cloudSize, 'size', 3, 60, 0.5).name('Size').onChange(applyCloudSize);
-fCloud.add(cloudSize, 'height', 2, 40, 0.5).name('Height').onChange(applyCloudSize);
-fCloud.add(clouds.uniforms.uPuff, 'value', 0, 3, 0.01).name('Puffiness');
-fCloud.add(clouds.uniforms.uDensity, 'value', 0, 6, 0.05).name('Density');
-fCloud.add(clouds.uniforms.uDetail, 'value', 1, 12, 0.1).name('Detail');
-fCloud.add(clouds.uniforms.uSunIntensity, 'value', 0, 6, 0.05).name('Sun Strength');
-fCloud.add(clouds.uniforms.uSteps, 'value', 16, 96, 1).name('Quality (steps)');
-fCloud.addColor({ c: '#ffffff' }, 'c').name('Color').onChange((v) => clouds.uniforms.uColor.value.set(v));
+fCloud.add(cloudSize, 'size', 3, 60, 0.5).name(t('cloudSize')).onChange(applyCloudSize);
+fCloud.add(cloudSize, 'height', 2, 40, 0.5).name(t('cloudHeight')).onChange(applyCloudSize);
+fCloud.add(clouds.uniforms.uPuff, 'value', 0, 3, 0.01).name(t('cloudPuffiness'));
+fCloud.add(clouds.uniforms.uDensity, 'value', 0, 6, 0.05).name(t('cloudDensity'));
+fCloud.add(clouds.uniforms.uDetail, 'value', 1, 12, 0.1).name(t('cloudDetail'));
+fCloud.add(clouds.uniforms.uSunIntensity, 'value', 0, 6, 0.05).name(t('cloudSunStrength'));
+fCloud.add(clouds.uniforms.uSteps, 'value', 16, 96, 1).name(t('cloudQuality'));
+fCloud.addColor({ c: '#ffffff' }, 'c').name(t('cloudColor')).onChange((v) => clouds.uniforms.uColor.value.set(v));
 fCloud
   .add(clouds.uniforms.uSeed.value, 'x', -50, 50, 0.1)
-  .name('Seed X')
+  .name(t('cloudSeedX'))
   .listen();
 fCloud
   .add(clouds.uniforms.uSeed.value, 'z', -50, 50, 0.1)
-  .name('Seed Z')
+  .name(t('cloudSeedZ'))
   .listen();
 fCloud
   .add(
@@ -908,54 +908,54 @@ fCloud
     },
     'randomize'
   )
-  .name('🎲 Randomize Shape');
+  .name(t('cloudRandomizeShape'));
 
 // Thunderbolt — strikes down from the cloud onto the floor / model.
-fThunder = fCloud.addFolder('Thunderbolt');
-fThunder.add(bolt.params, 'enabled').name('Enabled');
-fThunder.addColor({ c: '#bcd2ff' }, 'c').name('Color').onChange((v) => bolt.setColor(v));
-fThunder.add(bolt.params, 'thickness', 0.01, 1, 0.01).name('Thickness');
-fThunder.add(bolt.params, 'glow', 0, 4, 0.05).name('Glow');
-fThunder.add(bolt.params, 'jaggedness', 0, 1, 0.01).name('Jaggedness');
-fThunder.add(bolt.params, 'branches', 0, 1, 0.01).name('Branchiness');
-fThunder.add(bolt.params, 'branchDepth', 0, 5, 1).name('Branch Depth');
-fThunder.add(bolt.params, 'impactLight', 0, 300, 1).name('Impact Light');
-fThunder.add(bolt.params, 'duration', 0.05, 1, 0.01).name('Duration');
+fThunder = fCloud.addFolder(t('folderThunderbolt'));
+fThunder.add(bolt.params, 'enabled').name(t('tbEnabled'));
+fThunder.addColor({ c: '#bcd2ff' }, 'c').name(t('tbColor')).onChange((v) => bolt.setColor(v));
+fThunder.add(bolt.params, 'thickness', 0.01, 1, 0.01).name(t('tbThickness'));
+fThunder.add(bolt.params, 'glow', 0, 4, 0.05).name(t('tbGlow'));
+fThunder.add(bolt.params, 'jaggedness', 0, 1, 0.01).name(t('tbJaggedness'));
+fThunder.add(bolt.params, 'branches', 0, 1, 0.01).name(t('tbBranchiness'));
+fThunder.add(bolt.params, 'branchDepth', 0, 5, 1).name(t('tbBranchDepth'));
+fThunder.add(bolt.params, 'impactLight', 0, 300, 1).name(t('tbImpactLight'));
+fThunder.add(bolt.params, 'duration', 0.05, 1, 0.01).name(t('tbDuration'));
 applyCloudEnabled(cloudState.enabled); // hide Thunderbolt until the cloud is on
 fCloud.close();
 
 // --- Cinematic --------------------------------------------------------------
-const fCine = gui.addFolder('🎬 Cinematic');
+const fCine = gui.addFolder(t('folderCinematic'));
 
-const fCam = fCine.addFolder('Camera');
-fCam.add(cine, 'autoOrbit').name('Auto Orbit').onChange((v) => (controls.autoRotate = v));
-fCam.add(cine, 'orbitSpeed', -3, 3, 0.05).name('Orbit Speed').onChange((v) => (controls.autoRotateSpeed = v));
-fCam.add(cine, 'fov', 18, 80, 1).name('Focal / FOV').onChange((v) => {
+const fCam = fCine.addFolder(t('folderCam'));
+fCam.add(cine, 'autoOrbit').name(t('autoOrbit')).onChange((v) => (controls.autoRotate = v));
+fCam.add(cine, 'orbitSpeed', -3, 3, 0.05).name(t('orbitSpeed')).onChange((v) => (controls.autoRotateSpeed = v));
+fCam.add(cine, 'fov', 18, 80, 1).name(t('fov')).onChange((v) => {
   camera.fov = v;
   camera.updateProjectionMatrix();
 });
-fCam.add(cine, 'letterbox').name('Letterbox').onChange(applyLetterbox);
+fCam.add(cine, 'letterbox').name(t('letterbox')).onChange(applyLetterbox);
 
 const dofParams = { enabled: false };
 fx.bokeh.enabled = dofParams.enabled; // off by default — opt in when framing
-const fDof = fCine.addFolder('Depth of Field');
-fDof.add(dofParams, 'enabled').name('Enable DoF').onChange((v) => (fx.bokeh.enabled = v));
+const fDof = fCine.addFolder(t('folderDof'));
+fDof.add(dofParams, 'enabled').name(t('dofEnabled')).onChange((v) => (fx.bokeh.enabled = v));
 fDof
   .add(fx.bokeh.uniforms.focus, 'value', 1, 40, 0.1)
-  .name('Focus Distance')
+  .name(t('focusDistance'))
   .onChange(showFocusPlane); // flash the focus plane while dragging
-fDof.add(fx.bokeh.uniforms.aperture, 'value', 0, 0.004, 0.00005).name('Aperture');
-fDof.add(fx.bokeh.uniforms.maxblur, 'value', 0, 0.02, 0.0005).name('Max Blur');
+fDof.add(fx.bokeh.uniforms.aperture, 'value', 0, 0.004, 0.00005).name(t('aperture'));
+fDof.add(fx.bokeh.uniforms.maxblur, 'value', 0, 0.02, 0.0005).name(t('maxBlur'));
 
-const fFx = fCine.addFolder('Effects');
-fFx.add(fx.bloom, 'strength', 0, 2, 0.01).name('Bloom');
-fFx.add(fx.bloom, 'radius', 0, 2, 0.01).name('Bloom Radius');
-fFx.add(fx.bloom, 'threshold', 0, 1, 0.01).name('Bloom Threshold');
-fFx.add(fx.grade.uniforms.uGrain, 'value', 0, 0.25, 0.005).name('Film Grain');
-fFx.add(fx.grade.uniforms.uVignette, 'value', 0, 1.5, 0.01).name('Vignette');
-fFx.add(fx.grade.uniforms.uChroma, 'value', 0, 0.01, 0.0001).name('Chromatic Aberration');
-fFx.add(fx.grade.uniforms.uContrast, 'value', 0.7, 1.6, 0.01).name('Contrast');
-fFx.add(fx.grade.uniforms.uSaturation, 'value', 0, 2, 0.01).name('Saturation');
+const fFx = fCine.addFolder(t('folderFx'));
+fFx.add(fx.bloom, 'strength', 0, 2, 0.01).name(t('bloom'));
+fFx.add(fx.bloom, 'radius', 0, 2, 0.01).name(t('bloomRadius'));
+fFx.add(fx.bloom, 'threshold', 0, 1, 0.01).name(t('bloomThreshold'));
+fFx.add(fx.grade.uniforms.uGrain, 'value', 0, 0.25, 0.005).name(t('filmGrain'));
+fFx.add(fx.grade.uniforms.uVignette, 'value', 0, 1.5, 0.01).name(t('vignette'));
+fFx.add(fx.grade.uniforms.uChroma, 'value', 0, 0.01, 0.0001).name(t('chromaticAberration'));
+fFx.add(fx.grade.uniforms.uContrast, 'value', 0.7, 1.6, 0.01).name(t('contrast'));
+fFx.add(fx.grade.uniforms.uSaturation, 'value', 0, 2, 0.01).name(t('saturation'));
 fCine.close();
 
 /* -------------------------------------------------------------------------- */

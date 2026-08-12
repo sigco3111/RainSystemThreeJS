@@ -274,9 +274,9 @@ vite.config.js        Vite 기본 설정
 - Three.js 객체 (`puddleUniforms`, `rain.uniforms`, `lightning`, `model.wet`, `cloudSize`, `modelTransform` 등), 셰이더 유니폼 (`uPuddleScale`, `uColor`, `uWindSpeed`, `uPuff`, `uSunIntensity` 등), GLB 노드 이름 모두 **원본 그대로 보존**
 - 검증 방법: 빌드된 bundle 에서 `\b[a-zA-Z_$]+[가-힣]+...` 패턴 매치 → **0건**
 
-### 3️⃣ 디자인 결정 — Cloud/Cinematic 폴더는 영문 유지
+### 3️⃣ 디자인 결정 회고 — Cloud / Cinematic 도 한글로
 
-Cinematic 과 Cloud 폴더는 **기본 OFF**이고 사용자가 잘 보지 않는 전문가용 폴더라, 이번 fork 에서는 한글화하지 않았습니다 (디자인 변경으로 인한 의도치 않은 복잡성 회피). 모든 자주 쓰는 폴더 (Material / Puddles / Rain / Wind / Lightning / Model / Wetness) 는 완전히 한글화됨.
+처음 한국어 fork 에서는 **Cinematic 과 Cloud 폴더는 기본 OFF** 라서 사용자가 잘 보지 않는다고 판단해 영문으로 남겼습니다. 하지만 라이브 데모에서 사용자가 직접 보았을 때 한 폴더만 한글이고 다른 폴더는 영문인 **일관성 결여** 가 사용자 경험에 해롭다고 판단했습니다. **`setLanguage('en')` 으로 언제든 영문 모드 가능** 하니, 일관성을 위해 17개 키를 추가해 모든 폴더를 한글로 통일했습니다.
 
 ### 4️⃣ 정적 HTML 한글로 선박힘
 

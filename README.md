@@ -9,7 +9,6 @@
 | 항목 | URL |
 |---|---|
 | 🌐 **라이브 데모** | **<https://sigco3111.github.io/RainSystemThreeJS>** |
-| 📦 **이 저장소 (한국어 fork)** | <https://github.com/sigco3111/RainSystemThreeJS> |
 | ⭐ **원본 저장소 (출처)** | <https://github.com/achrefelouafi/RainSystemThreeJS> |
 
 > 본 저장소는 [achrefelouafi/RainSystemThreeJS](https://github.com/achrefelouafi/RainSystemThreeJS) 의 **한국어 fork** 입니다. 원본의 모든 핵심 코드(빗줄기 + 웅덩이 + 젖음 + 번개 + 구름 + 풀 사운드)와 라이선스(MIT)를 그대로 보존하면서 사용자 인터페이스만 한글로 번역·개선했습니다.

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- 비 스튜디오 아이콘 — 빗줄기 + 물웅덩이 (amber 액센트 톤) -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f4b063"/>
+      <stop offset="100%" stop-color="#c97a2a"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="7" fill="#05060a"/>
+  <!-- 빗줄기 3개 -->
+  <line x1="10" y1="6" x2="8" y2="16" stroke="url(#g)" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="16" y1="4" x2="14" y2="14" stroke="url(#g)" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="22" y1="6" x2="20" y2="16" stroke="url(#g)" stroke-width="2.4" stroke-linecap="round"/>
+  <!-- 물웅덩이 (반사 호) -->
+  <path d="M5 23 Q16 19 27 23" fill="none" stroke="url(#g)" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M8 27 Q16 24 24 27" fill="none" stroke="url(#g)" stroke-width="1.4" stroke-linecap="round" opacity="0.7"/>
+</svg>

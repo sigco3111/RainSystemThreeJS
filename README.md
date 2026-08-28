@@ -64,7 +64,8 @@
 - **🔄 이중 언어 지원** — `src/i18n.js` 모듈로 한국어 / 영어 토글 가능
 - **🛡️ 식별자 침투 0건** — Three.js 객체 / 셰이더 유니폼 / GLB 키 모두 원본 그대로 보존
 - **✅ Vite 빌드 통과** — 742KB / 193KB gzip
-- **🚀 Vercel 프로덕션 배포** — `<https://sigco3111.github.io/RainSystemThreeJS>`
+- **🚀 GitHub Pages 프로덕션 배포** — `<https://sigco3111.github.io/RainSystemThreeJS>`
+  (`vite.config.js`에 `base: '/RainSystemThreeJS/'` 적용, 자산 경로는 `import.meta.env.BASE_URL`로 통일)
 
 ### 한국어화 번역 매핑 예시 (대표 항목)
 
@@ -281,9 +282,11 @@ vite.config.js        Vite 기본 설정
 
 `<html lang="ko">`, `<title>`, 좌하단 안내문을 빌드 전 `index.html` 에 직접 한글 박음.
 
-### 5️⃣ Vercel 자동 도메인 사용
+### 5️⃣ 배포 플랫폼 전환 — Vercel SSO 가드 회피 후 GitHub Pages로 확정
 
-CLI 가 준 첫 URL (`rainsystemthreejs-...-sigco3111s-projects.vercel.app`) 은 Production Deployment Protection SSO 가드가 걸려 302 → 로그인 리다이렉트. **자동 할당된 production 도메인** (`sigco3111.github.io/RainSystemThreeJS`) 은 보호 없음.
+처음에는 Vercel CLI 로 배포했으나, 자동 할당 production 도메인 (`rainsystemthreejs-...-sigco3111s-projects.vercel.app`) 에 **Production Deployment Protection SSO 가드**가 걸려서 `302 → 로그인 리다이렉트` 가 떴습니다. 한 번 인증된 도메인만 통과되는 구조라 공개 데모로 부적합.
+
+**GitHub Pages 로 전환** — 저장소명 그대로가 URL prefix 가 되어 자연스럽게 SSO 가드 없이 누구나 접근 가능. 단, **Pages 는 `/<repo>/` prefix 를 붙여 호스팅** 하므로 `vite.config.js` 의 `base: '/RainSystemThreeJS/'` 와 `import.meta.env.BASE_URL` 을 사용한 자산 경로 통일로 8 개 자산의 404 함정을 해소.
 
 ### 6️⃣ README 가 비어 있던 원본의 빈 README 채우기
 
@@ -302,7 +305,7 @@ CLI 가 준 첫 URL (`rainsystemthreejs-...-sigco3111s-projects.vercel.app`) 은
 
 ### 원본의 기술적 핵심 (참고)
 
-> The following technical achievements are entirely the original author's work. The Korean fork only translates the user interface and deploys it to Vercel — every shader, every rain streak, every thunder sound is from the original codebase.
+> The following technical achievements are entirely the original author's work. The Korean fork only translates the user interface and deploys it to GitHub Pages — every shader, every rain streak, every thunder sound is from the original codebase.
 
 - **GPU 인스턴싱 빗줄기** — `InstancedMesh` + 셰이더로 수천 개의 빗줄기 한 번에 그림
 - **인플레이스 웅덩이 셰이더** — `MeshStandardMaterial.onBeforeCompile` 로 물결 + 반사 노이즈 주입
@@ -362,7 +365,7 @@ SOFTWARE.
 | **포크 시작일** | 2026-08-12 |
 | **원본 HEAD** | (원본 저장소 마지막 커밋) |
 | **한국어 fork HEAD** | (feat: 한글화 + i18n.js) |
-| **배포 플랫폼** | Vercel |
+| **배포 플랫폼** | GitHub Pages (`gh-pages` 브랜치) |
 | **라이브 도메인** | <https://sigco3111.github.io/RainSystemThreeJS> |
 
 🌧️ **즐거운 빗속 시뮬레이션 되세요!**

@@ -9,6 +9,12 @@ import { createPostFX } from './postfx.js';
 import { createClouds } from './clouds.js';
 import { createLightningBolt } from './lightningBolt.js';
 
+// vite의 base 설정(/RainSystemThreeJS/ 등)을 따라가는 절대경로 prefix.
+// 빌드 시 import.meta.env.BASE_URL로 치환되므로, GitHub Pages든 Vercel이든
+// 코드 수정 없이 자산 경로가 자동으로 맞춰진다.
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, '') + '/';
+const asset = (p) => BASE + p.replace(/^\//, '');
+
 /* -------------------------------------------------------------------------- */
 /*  Renderer                                                                   */
 /* -------------------------------------------------------------------------- */
@@ -97,8 +103,8 @@ scene.add(ambient);
 /* -------------------------------------------------------------------------- */
 // Each entry only differs by folder + filename prefix; the map suffixes match.
 const MATERIALS = {
-  'Asphalt 025C': { dir: '/Material_1/', prefix: 'Asphalt025C_1K-JPG_' },
-  'Asphalt 024A': { dir: '/Material_2/', prefix: 'Asphalt024A_1K-JPG_' },
+  'Asphalt 025C': { dir: asset('Material_1/'), prefix: 'Asphalt025C_1K-JPG_' },
+  'Asphalt 024A': { dir: asset('Material_2/'), prefix: 'Asphalt024A_1K-JPG_' },
 };
 
 const loader = new THREE.TextureLoader();
@@ -387,7 +393,7 @@ const model = createModelSystem({
   scene,
   camera,
   sharedUniforms: shared,
-  defaultUrl: '/old_rusty_car_2.glb',
+  defaultUrl: asset('old_rusty_car_2.glb'),
   // Feed the model footprint to the ground shader so it stays dry underneath.
   onBounds: (b) => {
     puddleUniforms.uModelInv.value.copy(b.inv);
@@ -472,7 +478,7 @@ const lightning = {
 };
 
 // Thunder clap — fired on every strike (gated by the master Sound toggle).
-const lightningAudio = new Audio('/sounds/lightning.mp3');
+const lightningAudio = new Audio(asset('sounds/lightning.mp3'));
 
 let flash = 0; // current 0..1 flash energy
 let nextStrikeIn = 2.0; // seconds until the next bolt
@@ -737,7 +743,7 @@ fPud.close();
 const rainParams = { density: 0.4 };
 
 // Rain ambience — volume tracks rain density (full volume at max density).
-const rainAudio = new Audio('/sounds/rainsound.mp3');
+const rainAudio = new Audio(asset('sounds/rainsound.mp3'));
 rainAudio.loop = true;
 const sound = { enabled: true };
 function applyRainVolume() {
